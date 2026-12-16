@@ -6,7 +6,8 @@
   "description": "Zeigt im HUD an, ob Sprint umgeschaltet ist.",
   "environment": "client",
   "entrypoints": {
-    "client": ["com.example.sprinthud.client.SprintHudClient"]
+    "client": ["com.example.sprinthud.client.SprintHudClient"],
+    "modmenu": ["com.example.sprinthud.client.SprintHudModMenu"]
   },
   "depends": {
     "fabricloader": ">=0.18.1",

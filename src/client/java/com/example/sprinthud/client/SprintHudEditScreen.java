@@ -8,12 +8,24 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 public class SprintHudEditScreen extends Screen {
+    private final Screen parent;
     private boolean dragging;
     private double grabX;
     private double grabY;
 
     public SprintHudEditScreen() {
+        this(null);
+    }
+
+    /** parent: der Bildschirm, zu dem "Fertig" zurueckkehrt (z. B. Mod Menu). */
+    public SprintHudEditScreen(Screen parent) {
         super(Component.translatable("screen.sprint-hud.title"));
+        this.parent = parent;
+    }
+
+    @Override
+    public void onClose() {
+        minecraft.setScreen(parent);
     }
 
     @Override
