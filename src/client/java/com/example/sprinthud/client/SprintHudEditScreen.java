@@ -15,14 +15,32 @@ public class SprintHudEditScreen extends Screen {
     private static final float MAX_SCALE = 5.0f;
     private static final float SCALE_STEP = 0.1f;
 
+    private static final int PANEL_WIDTH = 150;
+    private static final int PICKER_GAP = 12;
+    private static final int SV_W = 80;
+    private static final int SV_H = 80;
+    private static final int HUE_H = 10;
+
     private final Screen parent;
     private EditBox sizeBox;
     private EditBox xBox;
     private EditBox yBox;
+    private EditBox hexBox;
     /** Wahr, solange wir die Textfelder selbst setzen, damit der Responder nicht zurueckschreibt. */
     private boolean updatingFields;
     private int layoutLeft;
     private int layoutTop;
+    private int pickerLeft;
+    private int svTop;
+    private int hueTop;
+
+    // Farbwaehler: Farbton, Saettigung, Helligkeit (jeweils 0 bis 1)
+    private float hue;
+    private float sat;
+    private float val;
+    private boolean draggingSv;
+    private boolean draggingHue;
+
     private boolean dragging;
     private double grabX;
     private double grabY;
@@ -45,10 +63,15 @@ public class SprintHudEditScreen extends Screen {
     @Override
     protected void init() {
         SprintHudConfig config = SprintHudClient.config;
-        layoutLeft = width / 2 - 75;
+        layoutLeft = Math.max(4, (width - (PANEL_WIDTH + PICKER_GAP + SV_W)) / 2);
         layoutTop = height / 2 - 70;
+        pickerLeft = layoutLeft + PANEL_WIDTH + PICKER_GAP;
+        svTop = layoutTop;
+        hueTop = svTop + SV_H + 6;
         int left = layoutLeft;
         int top = layoutTop;
+
+        setFromRgb(config.color);
 
         // Zeile 1: Groesse mit Zahl
         addRenderableWidget(Button.builder(Component.literal("-"), b -> changeScale(-SCALE_STEP))
@@ -85,29 +108,40 @@ public class SprintHudEditScreen extends Screen {
         });
         addRenderableWidget(yBox);
 
-        // Zeilen 3 bis 5: Optionen
-        addRenderableWidget(Button.builder(colorLabel(), b -> {
-            config.colorIndex = (config.colorIndex + 1) % SprintHudRenderer.COLOR_COUNT;
-            b.setMessage(colorLabel());
-        }).bounds(left, top + 48, 150, 20).build());
+        // Zeilen 3 und 4: Optionen
         addRenderableWidget(Button.builder(onOff("screen.sprint-hud.background", config.background), b -> {
             config.background = !config.background;
             b.setMessage(onOff("screen.sprint-hud.background", config.background));
-        }).bounds(left, top + 72, 150, 20).build());
+        }).bounds(left, top + 48, 150, 20).build());
         addRenderableWidget(Button.builder(onOff("screen.sprint-hud.shadow", config.shadow), b -> {
             config.shadow = !config.shadow;
             b.setMessage(onOff("screen.sprint-hud.shadow", config.shadow));
-        }).bounds(left, top + 96, 150, 20).build());
+        }).bounds(left, top + 72, 150, 20).build());
 
-        // Zeile 6: Zuruecksetzen und Fertig
+        // Zeile 5: Zuruecksetzen und Fertig
         addRenderableWidget(Button.builder(Component.translatable("screen.sprint-hud.reset"), b -> {
             SprintHudClient.config = new SprintHudConfig();
             rebuildWidgets();
-        }).bounds(left, top + 120, 73, 20).build());
+        }).bounds(left, top + 96, 73, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("screen.sprint-hud.done"), b -> onClose())
-                .bounds(left + 77, top + 120, 73, 20).build());
+                .bounds(left + 77, top + 96, 73, 20).build());
+
+        // Farbwaehler rechts: Hex-Feld unter Quadrat und Farbtonleiste
+        hexBox = new EditBox(font, pickerLeft, hueTop + HUE_H + 6, SV_W, 20,
+                Component.translatable("screen.sprint-hud.hex"));
+        hexBox.setFilter(s -> s.matches("#?[0-9a-fA-F]{0,6}"));
+        hexBox.setResponder(text -> {
+            if (updatingFields) return;
+            String digits = text.startsWith("#") ? text.substring(1) : text;
+            if (digits.length() == 6) {
+                config.color = Integer.parseInt(digits, 16);
+                setFromRgb(config.color);
+            }
+        });
+        addRenderableWidget(hexBox);
 
         refreshFields(true, true, true);
+        refreshHex();
     }
 
     private static Float parseNumber(String text) {
@@ -120,12 +154,6 @@ public class SprintHudEditScreen extends Screen {
 
     private static String formatScale(float scale) {
         return String.format(Locale.US, "%.1f", scale);
-    }
-
-    private static Component colorLabel() {
-        int index = Math.floorMod(SprintHudClient.config.colorIndex, SprintHudRenderer.COLOR_COUNT);
-        return Component.translatable("screen.sprint-hud.color",
-                Component.translatable("screen.sprint-hud.color." + index));
     }
 
     private static Component onOff(String key, boolean on) {
@@ -152,6 +180,106 @@ public class SprintHudEditScreen extends Screen {
         }
     }
 
+    private void refreshHex() {
+        if (hexBox == null) return;
+        updatingFields = true;
+        try {
+            hexBox.setValue(String.format(Locale.US, "#%06X", SprintHudClient.config.color & 0xFFFFFF));
+        } finally {
+            updatingFields = false;
+        }
+    }
+
+    // ---- Farbumrechnung (selbst geschrieben, damit keine Minecraft-Hilfsmethode noetig ist) ----
+
+    private static int hsvToRgb(float h, float s, float v) {
+        float hh = (h - (float) Math.floor(h)) * 6f;
+        int i = (int) hh;
+        float f = hh - i;
+        float p = v * (1f - s);
+        float q = v * (1f - s * f);
+        float t = v * (1f - s * (1f - f));
+        float r = 0f;
+        float g = 0f;
+        float b = 0f;
+        switch (i % 6) {
+            case 0 -> { r = v; g = t; b = p; }
+            case 1 -> { r = q; g = v; b = p; }
+            case 2 -> { r = p; g = v; b = t; }
+            case 3 -> { r = p; g = q; b = v; }
+            case 4 -> { r = t; g = p; b = v; }
+            default -> { r = v; g = p; b = q; }
+        }
+        return (Math.round(r * 255f) << 16) | (Math.round(g * 255f) << 8) | Math.round(b * 255f);
+    }
+
+    private void setFromRgb(int rgb) {
+        float r = ((rgb >> 16) & 255) / 255f;
+        float g = ((rgb >> 8) & 255) / 255f;
+        float b = (rgb & 255) / 255f;
+        float max = Math.max(r, Math.max(g, b));
+        float min = Math.min(r, Math.min(g, b));
+        float d = max - min;
+        val = max;
+        sat = max == 0f ? 0f : d / max;
+        if (d > 0f) { // bei Grau bleibt der alte Farbton erhalten
+            float h;
+            if (max == r) h = ((g - b) / d) % 6f;
+            else if (max == g) h = (b - r) / d + 2f;
+            else h = (r - g) / d + 4f;
+            h /= 6f;
+            if (h < 0f) h += 1f;
+            hue = h;
+        }
+    }
+
+    private void applyPicker() {
+        SprintHudClient.config.color = hsvToRgb(hue, sat, val);
+        refreshHex();
+    }
+
+    private boolean inSv(double x, double y) {
+        return x >= pickerLeft && x < pickerLeft + SV_W && y >= svTop && y < svTop + SV_H;
+    }
+
+    private boolean inHue(double x, double y) {
+        return x >= pickerLeft && x < pickerLeft + SV_W && y >= hueTop && y < hueTop + HUE_H;
+    }
+
+    private void updateSv(double x, double y) {
+        sat = (float) Mth.clamp((x - pickerLeft) / (SV_W - 1), 0.0, 1.0);
+        val = 1f - (float) Mth.clamp((y - svTop) / (SV_H - 1), 0.0, 1.0);
+        applyPicker();
+    }
+
+    private void updateHue(double x) {
+        hue = (float) Mth.clamp((x - pickerLeft) / SV_W, 0.0, 0.999);
+        applyPicker();
+    }
+
+    private void drawPicker(GuiGraphics graphics) {
+        // Quadrat: links nach rechts mehr Saettigung, oben nach unten dunkler
+        graphics.fill(pickerLeft - 1, svTop - 1, pickerLeft + SV_W + 1, svTop + SV_H + 1, 0xFF000000);
+        for (int i = 0; i < SV_W; i++) {
+            float s = i / (float) (SV_W - 1);
+            graphics.fillGradient(pickerLeft + i, svTop, pickerLeft + i + 1, svTop + SV_H,
+                    0xFF000000 | hsvToRgb(hue, s, 1f), 0xFF000000);
+        }
+        // Farbtonleiste
+        graphics.fill(pickerLeft - 1, hueTop - 1, pickerLeft + SV_W + 1, hueTop + HUE_H + 1, 0xFF000000);
+        for (int i = 0; i < SV_W; i++) {
+            graphics.fill(pickerLeft + i, hueTop, pickerLeft + i + 1, hueTop + HUE_H,
+                    0xFF000000 | hsvToRgb(i / (float) SV_W, 1f, 1f));
+        }
+        // Markierungen
+        int mx = pickerLeft + Math.round(sat * (SV_W - 1));
+        int my = svTop + Math.round((1f - val) * (SV_H - 1));
+        graphics.fill(mx - 2, my - 2, mx + 3, my + 3, 0xFFFFFFFF);
+        graphics.fill(mx - 1, my - 1, mx + 2, my + 2, 0xFF000000 | (SprintHudClient.config.color & 0xFFFFFF));
+        int hx = pickerLeft + Math.round(hue * SV_W);
+        graphics.fill(hx - 1, hueTop - 2, hx + 1, hueTop + HUE_H + 2, 0xFFFFFFFF);
+    }
+
     /** Only dim the background slightly so the game stays visible. */
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
@@ -161,6 +289,7 @@ public class SprintHudEditScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         super.render(graphics, mouseX, mouseY, delta);
+        drawPicker(graphics);
         graphics.drawCenteredString(font, Component.translatable("screen.sprint-hud.hint"),
                 width / 2, layoutTop - 14, 0xFFFFFFFF);
         graphics.drawString(font, "X", layoutLeft + 2, layoutTop + 30, 0xFFFFFFFF);
@@ -171,10 +300,20 @@ public class SprintHudEditScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (super.mouseClicked(event, doubleClick)) return true;
+        if (event.button() != 0) return false;
+        if (inSv(event.x(), event.y())) {
+            draggingSv = true;
+            updateSv(event.x(), event.y());
+            return true;
+        }
+        if (inHue(event.x(), event.y())) {
+            draggingHue = true;
+            updateHue(event.x());
+            return true;
+        }
         float left = SprintHudRenderer.left(width);
         float top = SprintHudRenderer.top(height);
-        if (event.button() == 0
-                && event.x() >= left && event.x() <= left + SprintHudRenderer.width()
+        if (event.x() >= left && event.x() <= left + SprintHudRenderer.width()
                 && event.y() >= top && event.y() <= top + SprintHudRenderer.height()) {
             dragging = true;
             grabX = event.x() - left;
@@ -186,6 +325,14 @@ public class SprintHudEditScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        if (draggingSv) {
+            updateSv(event.x(), event.y());
+            return true;
+        }
+        if (draggingHue) {
+            updateHue(event.x());
+            return true;
+        }
         if (!dragging) return super.mouseDragged(event, dragX, dragY);
         double freeX = width - SprintHudRenderer.width();
         double freeY = height - SprintHudRenderer.height();
@@ -198,6 +345,8 @@ public class SprintHudEditScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
         dragging = false;
+        draggingSv = false;
+        draggingHue = false;
         return super.mouseReleased(event);
     }
 

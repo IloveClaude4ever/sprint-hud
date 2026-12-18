@@ -6,8 +6,6 @@ import net.minecraft.client.gui.GuiGraphics;
 
 public final class SprintHudRenderer {
     public static final String TEXT = "Sprint Toggled";
-    public static final int COLOR_COUNT = 6;
-    private static final int[] COLORS = {0xFFFFFFFF, 0xFFFFFF55, 0xFF55FF55, 0xFF55FFFF, 0xFFFF5555, 0xFFFF55FF};
     private static final int PADDING = 3;
 
     private SprintHudRenderer() {
@@ -42,7 +40,7 @@ public final class SprintHudRenderer {
         if (config.background) {
             graphics.fill(0, 0, font.width(TEXT) + 2 * PADDING, font.lineHeight + 2 * PADDING, 0x80000000);
         }
-        int color = COLORS[Math.floorMod(config.colorIndex, COLORS.length)];
+        int color = 0xFF000000 | (config.color & 0xFFFFFF);
         graphics.drawString(font, TEXT, PADDING, PADDING, color, config.shadow);
         graphics.pose().popMatrix();
     }

@@ -17,7 +17,8 @@ public class SprintHudConfig {
     public double x = 0.01;
     public double y = 0.02;
     public float scale = 1.0f;
-    public int colorIndex = 0;
+    /** Textfarbe als RGB, z. B. 0xFFFFFF fuer Weiss. */
+    public int color = 0xFFFFFF;
     public boolean shadow = true;
     public boolean background = true;
 
