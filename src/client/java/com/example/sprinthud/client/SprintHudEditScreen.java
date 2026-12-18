@@ -1,5 +1,6 @@
 package com.example.sprinthud.client;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
@@ -16,11 +17,24 @@ public class SprintHudEditScreen extends Screen {
     private static final float MAX_SCALE = 3.0f;
     private static final float SCALE_STEP = 0.05f;
 
-    private static final int PANEL_WIDTH = 150;
-    private static final int PICKER_GAP = 12;
+    // Aufbau des Panels (alle Werte in GUI-Pixeln)
+    private static final int PADDING = 10;
+    private static final int COLUMN_WIDTH = 150;
+    private static final int COLUMN_GAP = 12;
     private static final int SV_W = 80;
     private static final int SV_H = 80;
     private static final int HUE_H = 10;
+    private static final int PANEL_W = PADDING * 2 + COLUMN_WIDTH + COLUMN_GAP + SV_W;
+    private static final int PANEL_H = 204;
+    private static final int TITLE_H = 24;
+
+    // Farben des Panels
+    private static final int COLOR_BORDER = 0xFF3A3F4B;
+    private static final int COLOR_PANEL = 0xF0171A20;
+    private static final int COLOR_TITLE_BAR = 0xFF20242B;
+    private static final int COLOR_DIVIDER = 0xFF2E323B;
+    private static final int COLOR_SECTION = 0xFF8F96A3;
+    private static final int COLOR_TEXT = 0xFFFFFFFF;
 
     private final Screen parent;
     private SizeSlider sizeSlider;
@@ -29,8 +43,11 @@ public class SprintHudEditScreen extends Screen {
     private EditBox hexBox;
     /** Wahr, solange wir die Textfelder selbst setzen, damit der Responder nicht zurueckschreibt. */
     private boolean updatingFields;
-    private int layoutLeft;
-    private int layoutTop;
+
+    private int panelLeft;
+    private int panelTop;
+    private int contentLeft;
+    private int contentTop;
     private int pickerLeft;
     private int svTop;
     private int hueTop;
@@ -64,23 +81,24 @@ public class SprintHudEditScreen extends Screen {
     @Override
     protected void init() {
         SprintHudConfig config = SprintHudClient.config;
-        layoutLeft = Math.max(4, (width - (PANEL_WIDTH + PICKER_GAP + SV_W)) / 2);
-        layoutTop = height / 2 - 70;
-        pickerLeft = layoutLeft + PANEL_WIDTH + PICKER_GAP;
-        svTop = layoutTop;
+        panelLeft = Math.max(2, (width - PANEL_W) / 2);
+        panelTop = Math.max(2, (height - PANEL_H) / 2 - 6);
+        contentLeft = panelLeft + PADDING;
+        contentTop = panelTop + TITLE_H + 6;
+        pickerLeft = contentLeft + COLUMN_WIDTH + COLUMN_GAP;
+        svTop = contentTop + 10;
         hueTop = svTop + SV_H + 6;
-        int left = layoutLeft;
-        int top = layoutTop;
 
         setFromRgb(config.color);
-
-        // Zeile 1: Groessen-Regler mit Prozentanzeige
         config.scale = Mth.clamp(config.scale, MIN_SCALE, MAX_SCALE);
-        sizeSlider = new SizeSlider(left, top, 150, 20);
+
+        // Linke Spalte, Abschnitt "Size"
+        sizeSlider = new SizeSlider(contentLeft, contentTop + 10, COLUMN_WIDTH, 20);
         addRenderableWidget(sizeSlider);
 
-        // Zeile 2: X und Y in GUI-Pixeln
-        xBox = new EditBox(font, left + 12, top + 24, 58, 20, Component.literal("X"));
+        // Abschnitt "Position": X und Y in GUI-Pixeln
+        int posY = contentTop + 44;
+        xBox = new EditBox(font, contentLeft + 12, posY, 58, 20, Component.literal("X"));
         xBox.setFilter(s -> s.matches("\\d{0,5}"));
         xBox.setResponder(text -> {
             if (updatingFields || text.isEmpty()) return;
@@ -88,7 +106,7 @@ public class SprintHudEditScreen extends Screen {
             if (free > 0) config.x = Mth.clamp(Integer.parseInt(text) / free, 0.0, 1.0);
         });
         addRenderableWidget(xBox);
-        yBox = new EditBox(font, left + 92, top + 24, 58, 20, Component.literal("Y"));
+        yBox = new EditBox(font, contentLeft + 92, posY, 58, 20, Component.literal("Y"));
         yBox.setFilter(s -> s.matches("\\d{0,5}"));
         yBox.setResponder(text -> {
             if (updatingFields || text.isEmpty()) return;
@@ -97,25 +115,17 @@ public class SprintHudEditScreen extends Screen {
         });
         addRenderableWidget(yBox);
 
-        // Zeilen 3 und 4: Optionen
+        // Abschnitt "Style"
         addRenderableWidget(Button.builder(onOff("screen.sprint-hud.background", config.background), b -> {
             config.background = !config.background;
             b.setMessage(onOff("screen.sprint-hud.background", config.background));
-        }).bounds(left, top + 48, 150, 20).build());
+        }).bounds(contentLeft, contentTop + 78, COLUMN_WIDTH, 20).build());
         addRenderableWidget(Button.builder(onOff("screen.sprint-hud.shadow", config.shadow), b -> {
             config.shadow = !config.shadow;
             b.setMessage(onOff("screen.sprint-hud.shadow", config.shadow));
-        }).bounds(left, top + 72, 150, 20).build());
+        }).bounds(contentLeft, contentTop + 102, COLUMN_WIDTH, 20).build());
 
-        // Zeile 5: Zuruecksetzen und Fertig
-        addRenderableWidget(Button.builder(Component.translatable("screen.sprint-hud.reset"), b -> {
-            SprintHudClient.config = new SprintHudConfig();
-            rebuildWidgets();
-        }).bounds(left, top + 96, 73, 20).build());
-        addRenderableWidget(Button.builder(Component.translatable("screen.sprint-hud.done"), b -> onClose())
-                .bounds(left + 77, top + 96, 73, 20).build());
-
-        // Farbwaehler rechts: Hex-Feld unter Quadrat und Farbtonleiste
+        // Rechte Spalte, Abschnitt "Color": Hex-Feld unter Quadrat und Farbtonleiste
         hexBox = new EditBox(font, pickerLeft, hueTop + HUE_H + 6, SV_W, 20,
                 Component.translatable("screen.sprint-hud.hex"));
         hexBox.setFilter(s -> s.matches("#?[0-9a-fA-F]{0,6}"));
@@ -128,6 +138,16 @@ public class SprintHudEditScreen extends Screen {
             }
         });
         addRenderableWidget(hexBox);
+
+        // Fusszeile: Zuruecksetzen und Fertig
+        int footerY = contentTop + 146;
+        int footerW = (PANEL_W - 2 * PADDING - 4) / 2;
+        addRenderableWidget(Button.builder(Component.translatable("screen.sprint-hud.reset"), b -> {
+            SprintHudClient.config = new SprintHudConfig();
+            rebuildWidgets();
+        }).bounds(contentLeft, footerY, footerW, 20).build());
+        addRenderableWidget(Button.builder(Component.translatable("screen.sprint-hud.done"), b -> onClose())
+                .bounds(contentLeft + footerW + 4, footerY, footerW, 20).build());
 
         refreshFields(true, true);
         refreshHex();
@@ -234,16 +254,18 @@ public class SprintHudEditScreen extends Screen {
         applyPicker();
     }
 
+    // ---- Zeichnen ----
+
     private void drawPicker(GuiGraphics graphics) {
         // Quadrat: links nach rechts mehr Saettigung, oben nach unten dunkler
-        graphics.fill(pickerLeft - 1, svTop - 1, pickerLeft + SV_W + 1, svTop + SV_H + 1, 0xFF000000);
+        graphics.fill(pickerLeft - 1, svTop - 1, pickerLeft + SV_W + 1, svTop + SV_H + 1, COLOR_BORDER);
         for (int i = 0; i < SV_W; i++) {
             float s = i / (float) (SV_W - 1);
             graphics.fillGradient(pickerLeft + i, svTop, pickerLeft + i + 1, svTop + SV_H,
                     0xFF000000 | hsvToRgb(hue, s, 1f), 0xFF000000);
         }
         // Farbtonleiste
-        graphics.fill(pickerLeft - 1, hueTop - 1, pickerLeft + SV_W + 1, hueTop + HUE_H + 1, 0xFF000000);
+        graphics.fill(pickerLeft - 1, hueTop - 1, pickerLeft + SV_W + 1, hueTop + HUE_H + 1, COLOR_BORDER);
         for (int i = 0; i < SV_W; i++) {
             graphics.fill(pickerLeft + i, hueTop, pickerLeft + i + 1, hueTop + HUE_H,
                     0xFF000000 | hsvToRgb(i / (float) SV_W, 1f, 1f));
@@ -257,10 +279,35 @@ public class SprintHudEditScreen extends Screen {
         graphics.fill(hx - 1, hueTop - 2, hx + 1, hueTop + HUE_H + 2, 0xFFFFFFFF);
     }
 
-    /** Only dim the background slightly so the game stays visible. */
+    private void drawSection(GuiGraphics graphics, String key, int x, int y) {
+        graphics.drawString(font, Component.translatable(key), x, y, COLOR_SECTION, false);
+    }
+
+    /** Zeichnet Abdunkelung, Panel, Titelleiste und feste Beschriftungen unter den Bedienelementen. */
     @Override
     public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         graphics.fill(0, 0, width, height, 0x40000000);
+
+        // Panel mit Rand und Titelleiste
+        graphics.fill(panelLeft - 1, panelTop - 1, panelLeft + PANEL_W + 1, panelTop + PANEL_H + 1, COLOR_BORDER);
+        graphics.fill(panelLeft, panelTop, panelLeft + PANEL_W, panelTop + PANEL_H, COLOR_PANEL);
+        graphics.fill(panelLeft, panelTop, panelLeft + PANEL_W, panelTop + TITLE_H, COLOR_TITLE_BAR);
+        graphics.fill(panelLeft, panelTop + TITLE_H, panelLeft + PANEL_W, panelTop + TITLE_H + 1, COLOR_DIVIDER);
+        graphics.drawCenteredString(font,
+                Component.translatable("screen.sprint-hud.title").withStyle(ChatFormatting.BOLD),
+                panelLeft + PANEL_W / 2, panelTop + (TITLE_H - font.lineHeight) / 2, COLOR_TEXT);
+
+        // Abschnittsueberschriften
+        drawSection(graphics, "screen.sprint-hud.section.size", contentLeft, contentTop);
+        drawSection(graphics, "screen.sprint-hud.section.position", contentLeft, contentTop + 34);
+        drawSection(graphics, "screen.sprint-hud.section.style", contentLeft, contentTop + 68);
+        drawSection(graphics, "screen.sprint-hud.section.color", pickerLeft, contentTop);
+
+        // Beschriftung der X/Y-Felder und Trennlinie ueber der Fusszeile
+        graphics.drawString(font, "X", contentLeft + 2, contentTop + 50, COLOR_TEXT, false);
+        graphics.drawString(font, "Y", contentLeft + 82, contentTop + 50, COLOR_TEXT, false);
+        graphics.fill(panelLeft + PADDING, contentTop + 138, panelLeft + PANEL_W - PADDING,
+                contentTop + 139, COLOR_DIVIDER);
     }
 
     @Override
@@ -268,11 +315,11 @@ public class SprintHudEditScreen extends Screen {
         super.render(graphics, mouseX, mouseY, delta);
         drawPicker(graphics);
         graphics.drawCenteredString(font, Component.translatable("screen.sprint-hud.hint"),
-                width / 2, layoutTop - 14, 0xFFFFFFFF);
-        graphics.drawString(font, "X", layoutLeft + 2, layoutTop + 30, 0xFFFFFFFF);
-        graphics.drawString(font, "Y", layoutLeft + 82, layoutTop + 30, 0xFFFFFFFF);
+                width / 2, panelTop + PANEL_H + 6, 0xFFAAAAAA);
         SprintHudRenderer.draw(graphics);
     }
+
+    // ---- Maus ----
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
