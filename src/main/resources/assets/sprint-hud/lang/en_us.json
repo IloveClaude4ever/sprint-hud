@@ -3,7 +3,7 @@
   "key.sprint-hud.edit": "Edit display",
   "screen.sprint-hud.title": "Edit Sprint HUD",
   "screen.sprint-hud.hint": "Drag the display, or type exact values",
-  "screen.sprint-hud.size": "Size",
+  "screen.sprint-hud.size": "Size: %s%%",
   "screen.sprint-hud.hex": "Hex color",
   "screen.sprint-hud.background": "Background: %s",
   "screen.sprint-hud.shadow": "Shadow: %s",

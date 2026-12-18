@@ -1,6 +1,7 @@
 package com.example.sprinthud.client;
 
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -12,8 +13,8 @@ import java.util.Locale;
 
 public class SprintHudEditScreen extends Screen {
     private static final float MIN_SCALE = 0.5f;
-    private static final float MAX_SCALE = 5.0f;
-    private static final float SCALE_STEP = 0.1f;
+    private static final float MAX_SCALE = 3.0f;
+    private static final float SCALE_STEP = 0.05f;
 
     private static final int PANEL_WIDTH = 150;
     private static final int PICKER_GAP = 12;
@@ -22,7 +23,7 @@ public class SprintHudEditScreen extends Screen {
     private static final int HUE_H = 10;
 
     private final Screen parent;
-    private EditBox sizeBox;
+    private SizeSlider sizeSlider;
     private EditBox xBox;
     private EditBox yBox;
     private EditBox hexBox;
@@ -73,22 +74,10 @@ public class SprintHudEditScreen extends Screen {
 
         setFromRgb(config.color);
 
-        // Zeile 1: Groesse mit Zahl
-        addRenderableWidget(Button.builder(Component.literal("-"), b -> changeScale(-SCALE_STEP))
-                .bounds(left, top, 20, 20).build());
-        sizeBox = new EditBox(font, left + 24, top, 102, 20, Component.translatable("screen.sprint-hud.size"));
-        sizeBox.setFilter(s -> s.matches("\\d{0,2}([.,]\\d{0,2})?"));
-        sizeBox.setResponder(text -> {
-            if (updatingFields) return;
-            Float value = parseNumber(text);
-            if (value != null) {
-                config.scale = Mth.clamp(value, MIN_SCALE, MAX_SCALE);
-                refreshFields(false, true, true);
-            }
-        });
-        addRenderableWidget(sizeBox);
-        addRenderableWidget(Button.builder(Component.literal("+"), b -> changeScale(SCALE_STEP))
-                .bounds(left + 130, top, 20, 20).build());
+        // Zeile 1: Groessen-Regler mit Prozentanzeige
+        config.scale = Mth.clamp(config.scale, MIN_SCALE, MAX_SCALE);
+        sizeSlider = new SizeSlider(left, top, 150, 20);
+        addRenderableWidget(sizeSlider);
 
         // Zeile 2: X und Y in GUI-Pixeln
         xBox = new EditBox(font, left + 12, top + 24, 58, 20, Component.literal("X"));
@@ -140,20 +129,8 @@ public class SprintHudEditScreen extends Screen {
         });
         addRenderableWidget(hexBox);
 
-        refreshFields(true, true, true);
+        refreshFields(true, true);
         refreshHex();
-    }
-
-    private static Float parseNumber(String text) {
-        try {
-            return Float.parseFloat(text.replace(',', '.'));
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static String formatScale(float scale) {
-        return String.format(Locale.US, "%.1f", scale);
     }
 
     private static Component onOff(String key, boolean on) {
@@ -162,17 +139,17 @@ public class SprintHudEditScreen extends Screen {
 
     private void changeScale(float step) {
         SprintHudConfig config = SprintHudClient.config;
-        float next = Math.round((config.scale + step) * 10f) / 10f;
+        float next = Math.round((config.scale + step) * 20f) / 20f;
         config.scale = Mth.clamp(next, MIN_SCALE, MAX_SCALE);
-        refreshFields(true, true, true);
+        if (sizeSlider != null) sizeSlider.sync();
+        refreshFields(true, true);
     }
 
-    /** Schreibt die aktuellen Werte in die Textfelder. */
-    private void refreshFields(boolean size, boolean x, boolean y) {
-        if (sizeBox == null) return;
+    /** Schreibt die aktuelle Position in die X- und Y-Felder. */
+    private void refreshFields(boolean x, boolean y) {
+        if (xBox == null) return;
         updatingFields = true;
         try {
-            if (size) sizeBox.setValue(formatScale(SprintHudClient.config.scale));
             if (x) xBox.setValue(Integer.toString(Math.round(SprintHudRenderer.left(width))));
             if (y) yBox.setValue(Integer.toString(Math.round(SprintHudRenderer.top(height))));
         } finally {
@@ -338,7 +315,7 @@ public class SprintHudEditScreen extends Screen {
         double freeY = height - SprintHudRenderer.height();
         if (freeX > 0) SprintHudClient.config.x = Mth.clamp((event.x() - grabX) / freeX, 0.0, 1.0);
         if (freeY > 0) SprintHudClient.config.y = Mth.clamp((event.y() - grabY) / freeY, 0.0, 1.0);
-        refreshFields(false, true, true);
+        refreshFields(true, true);
         return true;
     }
 
@@ -364,5 +341,36 @@ public class SprintHudEditScreen extends Screen {
     @Override
     public boolean isPauseScreen() {
         return false;
+    }
+
+    /** Regler fuer die Groesse, zeigt den Wert in Prozent (50 % bis 300 %). */
+    private class SizeSlider extends AbstractSliderButton {
+        SizeSlider(int x, int y, int w, int h) {
+            super(x, y, w, h, Component.empty(), toSlider(SprintHudClient.config.scale));
+            updateMessage();
+        }
+
+        private static double toSlider(float scale) {
+            return (scale - MIN_SCALE) / (MAX_SCALE - MIN_SCALE);
+        }
+
+        @Override
+        protected void updateMessage() {
+            setMessage(Component.translatable("screen.sprint-hud.size",
+                    Math.round(SprintHudClient.config.scale * 100f)));
+        }
+
+        @Override
+        protected void applyValue() {
+            float raw = MIN_SCALE + (float) value * (MAX_SCALE - MIN_SCALE);
+            SprintHudClient.config.scale = Mth.clamp(Math.round(raw * 20f) / 20f, MIN_SCALE, MAX_SCALE);
+            refreshFields(true, true);
+        }
+
+        /** Stellt den Regler auf den aktuellen Wert, wenn er von aussen geaendert wurde. */
+        void sync() {
+            value = toSlider(SprintHudClient.config.scale);
+            updateMessage();
+        }
     }
 }
