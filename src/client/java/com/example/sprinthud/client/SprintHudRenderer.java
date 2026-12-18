@@ -6,7 +6,7 @@ import net.minecraft.client.gui.GuiGraphics;
 
 public final class SprintHudRenderer {
     public static final String TEXT = "Sprint Toggled";
-    public static final String[] COLOR_NAMES = {"Weiss", "Gelb", "Gruen", "Aqua", "Rot", "Pink"};
+    public static final int COLOR_COUNT = 6;
     private static final int[] COLORS = {0xFFFFFFFF, 0xFFFFFF55, 0xFF55FF55, 0xFF55FFFF, 0xFFFF5555, 0xFFFF55FF};
     private static final int PADDING = 3;
 

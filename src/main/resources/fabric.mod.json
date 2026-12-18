@@ -3,7 +3,7 @@
   "id": "sprint-hud",
   "version": "${version}",
   "name": "Sprint HUD",
-  "description": "Zeigt im HUD an, ob Sprint umgeschaltet ist.",
+  "description": "Shows on the HUD whether toggle sprint is active.",
   "environment": "client",
   "entrypoints": {
     "client": ["com.example.sprinthud.client.SprintHudClient"],
